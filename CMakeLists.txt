@@ -22,6 +22,22 @@ if(NOT CMAKE_BUILD_TYPE)
  set(CMAKE_BUILD_TYPE Release CACHE STRING "Choose build type" FORCE)
 endif()
 
+if(XDG_ENABLE_CUBQL)
+  option(CUBQL_USE_HIP "Build cuBQL GPU code with HIP for AMD GPUs" OFF)
+  if(CUBQL_USE_HIP)
+    if(CMAKE_VERSION VERSION_LESS 3.21)
+      message(FATAL_ERROR "The cuBQL HIP builder requires CMake 3.21 or newer")
+    endif()
+    enable_language(HIP)
+  else()
+    enable_language(CUDA)
+    if(NOT CMAKE_CUDA_ARCHITECTURES)
+      set(CMAKE_CUDA_ARCHITECTURES native CACHE STRING
+          "CUDA architecture for the cuBQL builder" FORCE)
+    endif()
+  endif()
+endif()
+
 if(DEFINED XDG_CMAKE_PRESET)
   message(STATUS "XDG CMake preset: ${XDG_CMAKE_PRESET}")
 endif()
@@ -258,6 +274,12 @@ src/cuBQL/intersection.cpp
 src/cuBQL/ray_tracer.cpp
 )
 
+if(CUBQL_USE_HIP)
+  list(APPEND xdg_sources src/cuBQL/hip_bvh_builder_bridge.hip)
+else()
+  list(APPEND xdg_sources src/cuBQL/cuda_bvh_builder_bridge.cu)
+endif()
+
 # We need a precompile definition to switch to using the cuBQL math types in the shared
 # plucker intersection code. The compile definition is used in dp__math.h
 set_source_files_properties(
@@ -313,6 +335,28 @@ if("${isSystemDir}" STREQUAL "-1")
 endif()
 
 add_library(xdg SHARED ${xdg_sources})
+
+if(XDG_ENABLE_CUBQL)
+  if(CUBQL_USE_HIP)
+    message(STATUS "cuBQL BVHs will be built with HIP and traversed with OpenMP")
+    target_compile_definitions(xdg PRIVATE XDG_CUBQL_USE_HIP)
+    # Keep the OpenMP offload flags from CMAKE_CXX_FLAGS on the final link.
+    # CMake supplies the HIP runtime for the HIP object in this mixed target.
+    set_target_properties(xdg PROPERTIES
+      LINKER_LANGUAGE CXX
+      HIP_STANDARD 17
+      HIP_STANDARD_REQUIRED YES
+      HIP_EXTENSIONS NO
+    )
+  else()
+    message(STATUS "cuBQL BVHs will be built with CUDA and traversed with OpenMP")
+    set_target_properties(xdg PROPERTIES
+      CUDA_STANDARD 17
+      CUDA_STANDARD_REQUIRED YES
+      CUDA_EXTENSIONS NO
+    )
+  endif()
+endif()
 
 if(XDG_ENABLE_EMBREE)
   # pass precompile definition depending on embree version
