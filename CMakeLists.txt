@@ -226,7 +226,7 @@ if (XDG_ENABLE_GPRT)
 endif()
 
 if (XDG_ENABLE_CUBQL)
-  set(CUBQL_OMP ON CACHE BOOL "Build cuBQL with OpenMP target offload" FORCE)
+  set(CUBQL_OMP ON)
   add_subdirectory(vendor/cuBQL)
 endif()
 
@@ -406,7 +406,7 @@ endif()
 
 if (XDG_ENABLE_CUBQL)
   target_compile_definitions(xdg PUBLIC XDG_ENABLE_CUBQL)
-  target_link_libraries(xdg PRIVATE $<BUILD_INTERFACE:cuBQL>)
+  target_link_libraries(xdg PRIVATE cuBQL)
 endif()
 
 target_link_libraries(xdg PRIVATE fmt::fmt)
