@@ -46,12 +46,12 @@ public:
 
   MeshID find_element(TreeID tree, const Position& point) const override;
 
-  bool point_in_volume(TreeID tree,
+  bool point_in_volume(SurfaceTreeID tree,
                        const Position& point,
                        const Direction* direction = nullptr,
                        const std::vector<MeshID>* exclude_primitives = nullptr) const override;
 
-  std::pair<double, MeshID> ray_fire(TreeID tree,
+  std::pair<double, MeshID> ray_fire(SurfaceTreeID tree,
                                      const Position& origin,
                                      const Direction& direction,
                                      const double dist_limit = INFTY,
@@ -61,13 +61,13 @@ public:
   void ray_fire_batch(const XDGRayHitBuffer& ray_hits,
                       HitOrientation hit_orientation = HitOrientation::EXITING) const override;
 
-  std::pair<double, MeshID> closest(TreeID tree,
+  std::pair<double, MeshID> closest(SurfaceTreeID tree,
                                     const Position& origin) override;
 
-  bool occluded(TreeID tree,
+  bool occluded(SurfaceTreeID tree,
                 const Position& origin,
                 const Direction& direction,
-                double& dist) const override;
+                double& distance) const override;
 
 private:
   CuBQLSurfaceMesh

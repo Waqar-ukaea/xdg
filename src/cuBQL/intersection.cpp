@@ -36,7 +36,7 @@ static inline Vec3da to_vec3da(const double values[3])
   return {values[0], values[1], values[2], 0};
 }
 
-// Core traversal and intersection routine for a single ray against a flattened volume group/tree
+// Core traversal and intersection routine for a single ray against a flattened volume group/tree to find a closest_hit
 static inline void intersect_surface_tree(CuBQLVolumeGroup::DeviceData volume_group,
                                           CuBQLRay intersection_ray,
                                           CuBQLSurfaceHit* hit,
@@ -130,6 +130,56 @@ static inline void intersect_surface_tree(CuBQLVolumeGroup::DeviceData volume_gr
     hit->normal.normalize();
   }
 }
+
+static inline void occlude_surface_tree(CuBQLVolumeGroup::DeviceData volume_group,
+                                         CuBQLRay intersection_ray, 
+                                         double* hit_distance)
+{
+  // cuBQL traverses the FP32 BVH with an FP32 ray; the original CuBQLRay
+  // remains the FP64 source of truth for the final triangle intersection.
+  cuBQL::ray3f traversal_ray;
+  traversal_ray.origin = to_cubql_vec3f(intersection_ray.origin);
+  traversal_ray.direction = to_cubql_vec3f(intersection_ray.direction);
+
+  traversal_ray.tMin = static_cast<float>(intersection_ray.tMin);
+  traversal_ray.tMax = static_cast<float>(intersection_ray.tMax);
+
+  *hit_distance = intersection_ray.tMax;
+  // lambda expected to return CUBQL_CONTINUE_TRAVERSAL or CUBQL_TERMINATE_TRAVERSAL
+  auto intersect_prim = [=]
+    (std::uint32_t bvh_primitive_index) 
+  {
+    const auto ref = volume_group.prim_refs[bvh_primitive_index];
+    const auto surface = volume_group.surfaces[ref.surface_index];
+    const auto mesh = surface.mesh;
+    const auto local_index = ref.primitive_index;
+
+    const cuBQL::vec3i vertex_indices = mesh.indices[local_index];
+
+    Vec3da vertices[3] = {
+      to_vec3da(mesh.vertices[vertex_indices.x]),
+      to_vec3da(mesh.vertices[vertex_indices.y]),
+      to_vec3da(mesh.vertices[vertex_indices.z])
+    };
+
+    auto intersection = plucker_ray_tri_intersect(vertices,
+                                                  intersection_ray.origin,
+                                                  intersection_ray.direction,
+                                                  intersection_ray.tMax,
+                                                  intersection_ray.tMin,
+                                                  false,
+                                                  0);
+    if (intersection.hit) {
+      *hit_distance = intersection.t;
+      return CUBQL_TERMINATE_TRAVERSAL;
+    }
+    return CUBQL_CONTINUE_TRAVERSAL;
+  };
+
+  cuBQL::fixedRayQuery::forEachPrim(intersect_prim, volume_group.bvh, traversal_ray);
+
+}
+
 #pragma omp end declare target
 
 void
@@ -200,6 +250,21 @@ intersect_surface_tree_scalar(const xdg::cubql::Context& context,
   }
 
   return;
+}
+
+void
+occlude_surface_tree_scalar(const xdg::cubql::Context& context,
+                            const CuBQLVolumeGroup& volume_group,
+                            const CuBQLRay& ray,
+                            double& hit_distance)
+{
+  const int gpu_id = context.gpuID;
+  const auto volume_group_dd = volume_group.get_device_data();
+
+  #pragma omp target device(gpu_id) map(from: hit_distance)
+  {
+    occlude_surface_tree(volume_group_dd, ray, &hit_distance);
+  }
 }
 
 void

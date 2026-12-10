@@ -64,6 +64,12 @@ intersect_surface_tree_batch(const xdg::cubql::Context& context,
                              size_t num_rays,
                              HitOrientation hit_orientation);
 
+
+void
+occlude_surface_tree_scalar(const xdg::cubql::Context& context,
+                            const CuBQLVolumeGroup& volume_group,
+                            const CuBQLRay& ray,
+                            double& hit_distance);
 } // namespace xdg
 
 #endif // include guard

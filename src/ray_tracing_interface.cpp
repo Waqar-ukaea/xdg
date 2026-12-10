@@ -1,6 +1,7 @@
 #include <algorithm>
 #include "xdg/ray_tracing_interface.h"
 #include "xdg/error.h"
+#include "xdg/fmt_formatters.h"
 
 // Any methods which are identical for all RT backends should be defined here
 

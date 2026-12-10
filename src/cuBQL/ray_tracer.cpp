@@ -341,7 +341,7 @@ MeshID CuBQLRayTracer::find_element(TreeID, const Position&) const
   return ID_NONE;
 }
 
-bool CuBQLRayTracer::point_in_volume(TreeID tree,
+bool CuBQLRayTracer::point_in_volume(SurfaceTreeID tree,
                                      const Position& point,
                                      const Direction* direction,
                                      const std::vector<MeshID>* exclude_primitives) const
@@ -376,7 +376,7 @@ bool CuBQLRayTracer::point_in_volume(TreeID tree,
 }
 
 std::pair<double, MeshID>
-CuBQLRayTracer::ray_fire(TreeID tree,
+CuBQLRayTracer::ray_fire(SurfaceTreeID tree,
                          const Position& origin,
                          const Direction& direction,
                          const double tmax,
@@ -508,19 +508,29 @@ CuBQLRayTracer::ray_fire_batch(const XDGRayHitBuffer& ray_hits,
 }
 
 std::pair<double, MeshID>
-CuBQLRayTracer::closest(TreeID, const Position&)
+CuBQLRayTracer::closest(SurfaceTreeID, const Position&)
 {
   fatal_error("Closest queries not currently supported with cuBQL ray tracer");
   return {INFTY, ID_NONE};
 }
 
-bool CuBQLRayTracer::occluded(TreeID,
-                              const Position&,
-                              const Direction&,
-                              double&) const
+bool CuBQLRayTracer::occluded(SurfaceTreeID tree,
+                              const Position& origin,
+                              const Direction& direction,
+                              double& distance) const
 {
-  fatal_error("Occlusion queries not currently supported with cuBQL ray tracer");
-  return false;
+  const auto& context = context_;
+  const CuBQLVolumeGroup& volume_group = tree_to_volume_group_.at(tree);
+
+  CuBQLRay ray;
+  ray.origin = origin;
+  ray.direction = direction;
+  ray.tMin = 0.0;
+  ray.tMax = INFTY;
+
+  occlude_surface_tree_scalar(context, volume_group, ray, distance);
+
+  return distance != INFTY;
 }
 
 } // namespace xdg
