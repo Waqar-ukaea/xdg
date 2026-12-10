@@ -61,16 +61,6 @@ public:
   void ray_fire_batch(const XDGRayHitBuffer& ray_hits,
                       HitOrientation hit_orientation = HitOrientation::EXITING) const override;
 
-  XDGRayHitBuffer allocate_ray_hits(std::size_t count) const override;
-
-  void upload_ray_hits(const XDGRayHitBuffer& buffer,
-                       const XDGRayHit* host_data) const override;
-
-  void download_ray_hits(const XDGRayHitBuffer& buffer,
-                         XDGRayHit* host_destination) const override;
-                         
-  void free_ray_hits(XDGRayHitBuffer& ray_hits) const override;
-
   std::pair<double, MeshID> closest(TreeID tree,
                                     const Position& origin) override;
 
@@ -85,6 +75,11 @@ private:
                    MeshID surface_id);
 
   void upload_volume_to_group_table();
+
+  XDGRayHitBuffer allocate_rayhit_buffer(std::size_t count) const override;
+  void upload_ray_hits(const XDGRayHitBuffer& buffer) const override;
+  void download_ray_hits(XDGRayHitBuffer& buffer) const override;
+  void free_ray_hits(XDGRayHitBuffer& ray_hits) const override;
 
   xdg::cubql::Context context_;
 

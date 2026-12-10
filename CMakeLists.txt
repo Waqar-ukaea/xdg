@@ -235,6 +235,7 @@ src/geometry/measure.cpp
 src/geometry/plucker.cpp
 src/geometry/closest.cpp
 src/bounding_functions.cpp
+src/device_ray.cpp
 src/error.cpp
 src/intersect_common.cpp
 src/mesh_manager_interface.cpp

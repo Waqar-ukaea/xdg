@@ -3,6 +3,7 @@
 #include <cstdint>
 #include <iomanip>
 #include <memory>
+#include <utility>
 #include <vector>
 
 #include <catch2/catch_test_macros.hpp>
@@ -28,12 +29,17 @@ TEST_CASE("XDG batch ray-hit buffer lifecycle", "[batch][cubql]")
   auto mesh_manager = std::make_shared<MeshMock>(false);
   auto xdg = std::make_shared<XDG>(mesh_manager, RTLibrary::CUBQL);
 
-  XDGRayHitBuffer ray_hits = xdg->allocate_ray_hits(64);
-  REQUIRE(ray_hits.data != nullptr);
+  XDGRayHitBuffer ray_hits = xdg->allocate_rayhit_buffer(64);
+  REQUIRE(ray_hits.device_storage != nullptr);
+  REQUIRE(ray_hits.host_storage.size() == 64);
+  REQUIRE(ray_hits.owning_ray_tracer() == xdg->ray_tracing_interface());
   REQUIRE(ray_hits.count == 64);
   REQUIRE(ray_hits.device_id >= 0);
-  xdg->free_ray_hits(ray_hits);
-  REQUIRE(ray_hits.data == nullptr);
+  xdg.reset();
+  ray_hits.release();
+  REQUIRE(ray_hits.owning_ray_tracer() == nullptr);
+  REQUIRE(ray_hits.device_storage == nullptr);
+  REQUIRE(ray_hits.host_storage.empty());
   REQUIRE(ray_hits.count == 0);
   REQUIRE(ray_hits.device_id == -1);
 }
@@ -56,9 +62,9 @@ TEST_CASE("XDG batch ray fire matches scalar queries on MeshMock",
   for (std::size_t num_rays : batch_sizes) {
     DYNAMIC_SECTION("N=" << num_rays)
     {
-      XDGRayHitBuffer ray_hits = xdg->allocate_ray_hits(num_rays);
+      XDGRayHitBuffer ray_hits = xdg->allocate_rayhit_buffer(num_rays);
 
-      XDGRayHit* d_ray_hits = ray_hits.data;
+      XDGRayHit* d_ray_hits = ray_hits.device_storage;
       const int device_id = ray_hits.device_id;
       const std::uint32_t seed = 12345u;
       const MeshID volume = mesh_manager->volumes()[0];
@@ -82,11 +88,9 @@ TEST_CASE("XDG batch ray fire matches scalar queries on MeshMock",
 
       xdg->ray_fire_batch(ray_hits); // Perform device side ray tracing
 
-      std::vector<XDGRayHit> batch_results(num_rays);
-
-      xdg->download_ray_hits(ray_hits, batch_results.data());
-
-      xdg->free_ray_hits(ray_hits);
+      ray_hits.download();
+      auto batch_results = std::move(ray_hits.host_storage);
+      ray_hits.release();
 
       // Compare cuBQL batch results with cuBQL scalar ray_fire results
       // Note that cuBQL scalar ray_fire is cross-checked against embree in test_ray_tracer_cross_check.cpp
@@ -147,12 +151,12 @@ TEST_CASE("XDG batch ray fire multi-volume check full rayhit results",
   }};
 
   // Build host-side ray-hit buffer and copy to device to handle every ray in one batch
-  std::vector<XDGRayHit> host_ray_hits;
-  host_ray_hits.reserve(volume_cases.size() * axis_aligned_directions.size());
+  auto ray_hits = xdg->allocate_rayhit_buffer(volume_cases.size() * axis_aligned_directions.size());
+  std::size_t index = 0;
 
   for (const auto& direction : axis_aligned_directions) {
     for (const auto& volume_case : volume_cases) {
-      XDGRayHit ray_hit {};
+      auto& ray_hit = ray_hits.host_storage[index++];
       ray_hit.origin[0] = volume_case.origin.x;
       ray_hit.origin[1] = volume_case.origin.y;
       ray_hit.origin[2] = volume_case.origin.z;
@@ -163,18 +167,14 @@ TEST_CASE("XDG batch ray fire multi-volume check full rayhit results",
       ray_hit.t_max = INFTY;
       ray_hit.volume = volume_case.volume;
       ray_hit.last_hit_primitive = ID_NONE;
-      host_ray_hits.push_back(ray_hit);
     }
   }
 
-  XDGRayHitBuffer ray_hits = xdg->allocate_ray_hits(host_ray_hits.size());
-
-  xdg->upload_ray_hits(ray_hits, host_ray_hits.data());
+  ray_hits.upload();
   xdg->ray_fire_batch(ray_hits);
-
-  xdg->download_ray_hits(ray_hits, host_ray_hits.data());
-
-  xdg->free_ray_hits(ray_hits);
+  ray_hits.download();
+  auto host_ray_hits = std::move(ray_hits.host_storage);
+  ray_hits.release();
   
   // Loop over each ray and perform a scalar ray_fire to compare against the batch results
   for (std::size_t ray_id = 0; ray_id < host_ray_hits.size(); ++ray_id) {

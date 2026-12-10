@@ -193,8 +193,13 @@ int main(int argc, char** argv)
 
   // Generate one host-side ray workload. Timed repetitions replay this batch
   // so the measurement isolates steady-state traversal from ray generation.
+  XDGRayHitBuffer ray_buffer;
+  if (rt_lib == RTLibrary::GPRT || rt_lib == RTLibrary::CUBQL) {
+    ray_buffer = xdg->allocate_rayhit_buffer(num_rays);
+  }
   generation_timer.start();
-  std::vector<XDGRayHit> ray_hits(num_rays);
+  auto& ray_hits = ray_buffer.host_storage;
+  ray_hits.resize(num_rays);
 
   #pragma omp parallel for schedule(runtime)
   for (std::size_t i = 0; i < num_rays; ++i) {
@@ -250,20 +255,18 @@ int main(int argc, char** argv)
   // Exercise the same XDG GPU API across GPRT and cuBQL 
   // GPRT will currently fail but I have a local branch where is works with this tool
   else if (rt_lib == RTLibrary::GPRT || rt_lib == RTLibrary::CUBQL) {
-    XDGRayHitBuffer device_ray_hits = xdg->allocate_ray_hits(num_rays);
-
     upload_timer.start();
-    xdg->upload_ray_hits(device_ray_hits, ray_hits.data());
+    ray_buffer.upload();
     upload_timer.stop();
 
     trace_timer.start();
     for (std::uint32_t n = 0; n < trace_repetitions; ++n) {
-      xdg->ray_fire_batch(device_ray_hits);
+      xdg->ray_fire_batch(ray_buffer);
     }
     trace_timer.stop();
 
     download_timer.start();
-    xdg->download_ray_hits(device_ray_hits, ray_hits.data());
+    ray_buffer.download();
     download_timer.stop();
 
     // Count hits outside of the timed query stages.
@@ -271,7 +274,7 @@ int main(int argc, char** argv)
       if (ray_hit.surface != ID_NONE) num_hits++;
     }
 
-    xdg->free_ray_hits(device_ray_hits);
+    ray_buffer.release();
   }
 
   const std::size_t num_misses = num_rays - num_hits;

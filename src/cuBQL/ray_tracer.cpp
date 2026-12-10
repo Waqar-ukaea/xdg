@@ -413,32 +413,38 @@ CuBQLRayTracer::ray_fire(TreeID tree,
   return {surface_hit.distance, surface_hit.surface};
 }
 
-XDGRayHitBuffer CuBQLRayTracer::allocate_ray_hits(std::size_t count) const
+XDGRayHitBuffer CuBQLRayTracer::allocate_rayhit_buffer(std::size_t count) const
 {
   if (count == 0) {
     fatal_error("Request to allocate 0 cuBQL XDG ray-hit buffer!");
   }
 
-  auto* d_ray_hits = static_cast<XDGRayHit*>
+  std::vector<XDGRayHit> host_storage(count);
+
+  auto* device_storage = static_cast<XDGRayHit*>
     (omp_target_alloc(count * sizeof(XDGRayHit), context_.gpuID));
 
-  if (!d_ray_hits) {
+  if (!device_storage) {
     fatal_error("Failed to allocate cuBQL XDG ray-hit buffer");
   }
 
-  return {d_ray_hits, count, context_.gpuID};
+  XDGRayHitBuffer buffer;
+  buffer.host_storage = std::move(host_storage);
+  buffer.device_storage = device_storage;
+  buffer.count = count;
+  buffer.device_id = context_.gpuID;
+  return buffer;
 }
 
-void CuBQLRayTracer::upload_ray_hits(const XDGRayHitBuffer& buffer,
-                     const XDGRayHit* host_data) const
+void CuBQLRayTracer::upload_ray_hits(const XDGRayHitBuffer& buffer) const
 {
   if (buffer.count == 0) {
     warning("Request to upload empty XDG ray-hit buffer; returning without action");
     return;
   }
 
-  omp_target_memcpy(buffer.data,
-                    host_data,
+  omp_target_memcpy(buffer.device_storage,
+                    buffer.host_storage.data(),
                     buffer.count * sizeof(XDGRayHit),
                     0,
                     0,
@@ -446,16 +452,15 @@ void CuBQLRayTracer::upload_ray_hits(const XDGRayHitBuffer& buffer,
                     context_.hostID);  
 }
 
-void CuBQLRayTracer::download_ray_hits(const XDGRayHitBuffer& buffer,
-                                      XDGRayHit* host_destination) const
+void CuBQLRayTracer::download_ray_hits(XDGRayHitBuffer& buffer) const
 {
   if (buffer.count == 0) {
     warning("Request to download empty XDG ray-hit buffer; returning without action");
     return;
   }
 
-  omp_target_memcpy(host_destination,
-                    buffer.data,
+  omp_target_memcpy(buffer.host_storage.data(),
+                    buffer.device_storage,
                     buffer.count * sizeof(XDGRayHit),
                     0,
                     0,
@@ -463,15 +468,15 @@ void CuBQLRayTracer::download_ray_hits(const XDGRayHitBuffer& buffer,
                     buffer.device_id);
 }
 
-void CuBQLRayTracer::free_ray_hits(XDGRayHitBuffer& ray_hits) const
+void CuBQLRayTracer::free_ray_hits(XDGRayHitBuffer& buffer) const
 {
-  if (!ray_hits.data) {
+  if (!buffer.device_storage) {
     warning("Request to free empty cuBQL XDG ray-hit buffer; ignoring");
     return;
   }
 
-  omp_target_free(ray_hits.data, ray_hits.device_id);
-  ray_hits = {};
+  omp_target_free(buffer.device_storage, buffer.device_id);
+  buffer = {};
 }
 
 void
@@ -482,7 +487,7 @@ CuBQLRayTracer::ray_fire_batch(const XDGRayHitBuffer& ray_hits,
     fatal_error("Request to fire empty cuBQL XDG ray-hit buffer!");
   }
 
-  if (!ray_hits.data) {
+  if (!ray_hits.device_storage) {
     fatal_error("Invalid cuBQL XDG ray-hit buffer");
   }
 
@@ -490,9 +495,14 @@ CuBQLRayTracer::ray_fire_batch(const XDGRayHitBuffer& ray_hits,
     fatal_error("cuBQL volume-group lookup table has not been uploaded");
   }
 
+  // Ensure that the buffer was allocated by this ray tracer instance
+  if (ray_hits.owning_ray_tracer().get() != this) {
+    fatal_error("ray_fire_batch() requires an XDGRayHitBuffer allocated by this ray tracer");
+  }
+
   intersect_surface_tree_batch(context_,
                                d_volume_to_group_,
-                               ray_hits.data,
+                               ray_hits.device_storage,
                                ray_hits.count,
                                hit_orientation);
 }

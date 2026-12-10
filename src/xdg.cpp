@@ -258,26 +258,9 @@ XDG::ray_fire(MeshID volume,
   return ray_tracing_interface()->ray_fire(scene, origin, direction, dist_limit, orientation, exclude_primitives);
 }
 
-XDGRayHitBuffer XDG::allocate_ray_hits(std::size_t count) const
+XDGRayHitBuffer XDG::allocate_rayhit_buffer(std::size_t count) const
 {
-  return ray_tracing_interface()->allocate_ray_hits(count);
-}
-
-void XDG::upload_ray_hits(const XDGRayHitBuffer& buffer,
-                          const XDGRayHit* host_data) const
-{
-  ray_tracing_interface()->upload_ray_hits(buffer, host_data);
-}
-
-void XDG::download_ray_hits(const XDGRayHitBuffer& buffer,
-                            XDGRayHit* host_destination) const
-{
-  ray_tracing_interface()->download_ray_hits(buffer, host_destination);
-}
-
-void XDG::free_ray_hits(XDGRayHitBuffer& ray_hits) const
-{
-  ray_tracing_interface()->free_ray_hits(ray_hits);
+  return XDGRayHitBuffer::allocate(ray_tracing_interface(), count);
 }
 
 void XDG::ray_fire_batch(const XDGRayHitBuffer& ray_hits,

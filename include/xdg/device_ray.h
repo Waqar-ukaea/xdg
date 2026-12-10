@@ -4,7 +4,10 @@
 #ifndef __SLANG__
 #include <cstddef>
 #include <cstdint>
+#include <memory>
+#include <vector>
 #endif
+
 
 namespace xdg {
 
@@ -45,13 +48,35 @@ static_assert(offsetof(XDGRayHit, distance) == 72);
 static_assert(offsetof(XDGRayHit, normal) == 96);
 static_assert(sizeof(XDGRayHit) == 120);
 
-//! Struct representing a device buffer of XDGRayHit records.
-//! This struct is entirely host side and is used to manage device memory for ray-hit records.
-struct XDGRayHitBuffer {
-  XDGRayHit* data {nullptr};
-  std::size_t count {0};
-  int device_id {-1};
-  void* native_handle {nullptr};
+class RayTracer; // forward declaration of RayTracer class
+
+//! Host and device storage for a batch of ray-hit records allocated by XDG::allocate_rayhit_buffer().
+//! The allocating ray tracer handles transfers and releases device memory.
+class XDGRayHitBuffer {
+  public:
+    std::vector<XDGRayHit> host_storage {};
+    XDGRayHit* device_storage {nullptr};
+    std::size_t count {0};
+    int device_id {-1};
+
+    //! Allocate a ray-hit buffer owned by the given ray tracer.
+    static XDGRayHitBuffer allocate(std::shared_ptr<RayTracer> ray_tracer,
+                                    std::size_t count);
+
+    //! Return the ray tracer that allocated and owns this buffer.
+    const std::shared_ptr<RayTracer>& owning_ray_tracer() const { return owning_ray_tracer_; }
+
+    //! Copy count records from host_storage to device_storage before tracing.
+    void upload() const;
+
+    //! Copy count records from device_storage into host_storage to read the results.
+    void download();
+
+    //! Free the device allocation and clear the buffer, including its host records.
+    void release();
+
+  private:
+    std::shared_ptr<RayTracer> owning_ray_tracer_ {nullptr};
 };
 
 #endif // ifndef __SLANG__

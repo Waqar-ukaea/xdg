@@ -78,27 +78,9 @@ std::pair<double, MeshID> ray_fire(MeshID volume,
 
 //! Allocates a backend-owned device buffer for batch ray-fire records.
 //! @param count Number of XDGRayHit records to allocate.
-//! @return Device buffer handle containing the pointer, record count, and device id.
-//!         Release the buffer with free_ray_hits().
-XDGRayHitBuffer allocate_ray_hits(std::size_t count) const;
-
-//! Convenience method to copy a host-side array of XDGRayHit records to a device buffer.
-//! Each backend will have it's own preferred way to copy data to the device, so this method is provided to abstract that away.
-//! @param buffer Device buffer handle to copy into. Must have been allocated with allocate_ray_hits().
-//! @param host_data Pointer to the host-side array of XDGRayHit records to copy.
-void upload_ray_hits(const XDGRayHitBuffer& buffer,
-                     const XDGRayHit* host_data) const;
-
-//! Convenience method to copy a device buffer of XDGRayHit records back to the host.
-//! Each backend will have it's own preferred way to copy data from the device, so this method is provided to abstract that away.
-//! @param buffer Device buffer handle to copy from. Must have been allocated with allocate_ray_hits().
-//! @param host_destination Pointer to the host-side array of XDGRayHit records to copy into. Must be large enough to hold buffer.count records.
-void download_ray_hits(const XDGRayHitBuffer& buffer,
-                       XDGRayHit* host_destination) const;
-                       
-//! Releases a device ray-hit buffer allocated by allocate_ray_hits().
-//! @param ray_hits Buffer handle to release. The handle is cleared after release.
-void free_ray_hits(XDGRayHitBuffer& ray_hits) const;
+//! @return A buffer with host and device storage for count records.
+//!         Call XDGRayHitBuffer::release() when finished with it.
+XDGRayHitBuffer allocate_rayhit_buffer(std::size_t count) const;
 
 //! Fires all rays stored in a device ray-hit buffer using the selected backend.
 //! @param ray_hits Device buffer whose XDGRayHit records have been populated by the caller.

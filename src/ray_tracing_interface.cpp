@@ -8,20 +8,18 @@ namespace xdg {
 
 RayTracer::~RayTracer() {}
 
-XDGRayHitBuffer RayTracer::allocate_ray_hits(std::size_t) const
+XDGRayHitBuffer RayTracer::allocate_rayhit_buffer(std::size_t) const
 {
   fatal_error("{} ray tracer does not support device batch ray fire", library());
   return {};
 }
 
-void RayTracer::upload_ray_hits(const XDGRayHitBuffer& buffer,
-                                const XDGRayHit* host_data) const
+void RayTracer::upload_ray_hits(const XDGRayHitBuffer& buffer) const
 {
   fatal_error("{} ray tracer does not support device batch ray fire", library());
 }
 
-void RayTracer::download_ray_hits(const XDGRayHitBuffer& buffer,
-                                  XDGRayHit* host_destination) const
+void RayTracer::download_ray_hits(XDGRayHitBuffer& buffer) const
 {
   fatal_error("{} ray tracer does not support device batch ray fire", library());
 }
